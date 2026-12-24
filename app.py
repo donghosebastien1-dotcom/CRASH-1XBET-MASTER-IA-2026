@@ -1,174 +1,195 @@
-
-from flask import Flask, render_template, jsonify
-from datetime import datetime
-from threading import Lock
-import os
+from flask import Flask, jsonify, request, render_template
 import json
+import os
+from datetime import datetime
 
 app = Flask(__name__)
 
-# CONFIGURATION
-APP_NAME = "CRASH 1XBET MASTER IA 2026"
-VERSION = "2.0"
-DATA_FILE = "crash_history.json"
+FICHIER = "crash_history.json"
 
-historique = []
-verrou = Lock()
+JEUX = [
+    "JetX",
+    "Spaceman",
+    "Lucky Jet",
+    "Aviatrix",
+    "Tropicana",
+    "Astronaut"
+]
 
 
-# CHARGEMENT DE L'HISTORIQUE
-def charger_historique():
-    global historique
-
-    if not os.path.exists(DATA_FILE):
-        historique = []
-        return
+def charger_donnees():
+    if not os.path.exists(FICHIER):
+        return {}
 
     try:
-        with open(DATA_FILE, "r", encoding="utf-8") as fichier:
+        with open(FICHIER, "r", encoding="utf-8") as fichier:
             donnees = json.load(fichier)
-
-        if isinstance(donnees, list):
-            historique = [
-                item for item in donnees
-                if isinstance(item, dict)
-                and isinstance(item.get("multiplicateur"), (int, float))
-                and item["multiplicateur"] >= 1
-            ][-1000:]
-        else:
-            historique = []
-
-    except (OSError, ValueError):
-        historique = []
+            return donnees if isinstance(donnees, dict) else {}
+    except (json.JSONDecodeError, OSError):
+        return {}
 
 
-# SAUVEGARDE DE L'HISTORIQUE
-def sauvegarder_historique():
-    with open(DATA_FILE, "w", encoding="utf-8") as fichier:
-        json.dump(historique, fichier, ensure_ascii=False, indent=2)
+def sauvegarder_donnees(donnees):
+    with open(FICHIER, "w", encoding="utf-8") as fichier:
+        json.dump(donnees, fichier, indent=4, ensure_ascii=False)
 
 
-# CALCUL DES STATISTIQUES
-def analyser_historique():
-    valeurs = [
-        float(item["multiplicateur"])
-        for item in historique
-    ]
-
-    if not valeurs:
-        return {
-            "total": 0,
-            "moyenne": None,
-            "minimum": None,
-            "maximum": None,
-            "estimation": None,
-            "confiance": "Données insuffisantes"
-        }
-
-    moyenne = sum(valeurs) / len(valeurs)
-
-    estimation = None
-    confiance = "Données insuffisantes"
-
-    if len(valeurs) >= 30:
-        recentes = valeurs[-100:]
-        estimation = round(
-            sum(recentes) / len(recentes), 2
-        )
-        confiance = "Indicateur descriptif, non prédictif"
-
-    return {
-        "total": len(valeurs),
-        "moyenne": round(moyenne, 2),
-        "minimum": round(min(valeurs), 2),
-        "maximum": round(max(valeurs), 2),
-        "estimation": estimation,
-        "confiance": confiance
-    }
-
-
-# PAGE PRINCIPALE
 @app.route("/")
 def accueil():
     return render_template("index.html")
 
 
-# ETAT DU SERVEUR
 @app.route("/api/status")
 def status():
     return jsonify({
-        "application": APP_NAME,
+        "application": "CRASH 1XBET MASTER IA 2026",
         "status": "OK",
-        "version": VERSION,
+        "version": "3.0",
         "collecteur_connecte": False,
-        "source_donnees": "Non configurée"
+        "source_donnees": "Non configurée",
+        "jeux": JEUX
     })
 
 
-# HISTORIQUE
+@app.route("/api/jeux")
+def liste_jeux():
+    return jsonify({
+        "jeux": JEUX
+    })
+
+
 @app.route("/api/historique")
-def get_historique():
-    with verrou:
-        return jsonify(historique[-100:])
+def historique_general():
+    donnees = charger_donnees()
+    historique = []
+
+    for jeu, resultats in donnees.items():
+        if isinstance(resultats, list):
+            for resultat in resultats:
+                if isinstance(resultat, dict):
+                    historique.append({
+                        "jeu": jeu,
+                        **resultat
+                    })
+
+    return jsonify(historique)
 
 
-# STATISTIQUES
-@app.route("/api/statistiques")
-def statistiques():
-    with verrou:
-        resultat = analyser_historique()
+@app.route("/api/historique/<jeu>")
+def historique_jeu(jeu):
+    donnees = charger_donnees()
 
-    return jsonify(resultat)
+    if jeu not in JEUX:
+        return jsonify({
+            "erreur": "Jeu inconnu",
+            "jeux_disponibles": JEUX
+        }), 404
+
+    return jsonify(donnees.get(jeu, []))
 
 
-# ANALYSE DE LA PROCHAINE MANCHE
-@app.route("/api/analyse")
-def analyse():
-    with verrou:
-        resultat = analyser_historique()
+@app.route("/api/ajouter", methods=["POST"])
+def ajouter_resultat():
+    donnees_requete = request.get_json(silent=True) or {}
+
+    jeu = donnees_requete.get("jeu")
+    multiplicateur = donnees_requete.get("multiplicateur")
+
+    if jeu not in JEUX:
+        return jsonify({"erreur": "Jeu inconnu"}), 400
+
+    try:
+        multiplicateur = float(multiplicateur)
+    except (TypeError, ValueError):
+        return jsonify({"erreur": "Multiplicateur invalide"}), 400
+
+    if not 1 <= multiplicateur <= 1000000:
+        return jsonify({"erreur": "Multiplicateur hors limites"}), 400
+
+    donnees = charger_donnees()
+
+    if jeu not in donnees or not isinstance(donnees[jeu], list):
+        donnees[jeu] = []
+
+    resultat = {
+        "multiplicateur": multiplicateur,
+        "date": datetime.utcnow().isoformat() + "Z"
+    }
+
+    donnees[jeu].append(resultat)
+    sauvegarder_donnees(donnees)
 
     return jsonify({
-        "estimation": resultat["estimation"],
-        "confiance": resultat["confiance"],
-        "total": resultat["total"],
-        "message": (
-            "Estimation statistique descriptive uniquement. "
-            "Le prochain multiplicateur reste inconnu."
-        )
+        "message": "Résultat enregistré",
+        "jeu": jeu,
+        "resultat": resultat
     })
 
 
-# AJOUT INTERNE D'UN RESULTAT
-# A connecter ultérieurement à une source de données autorisée.
-def ajouter_resultat(multiplicateur):
+@app.route("/api/statistiques/<jeu>")
+def statistiques_jeu(jeu):
+    if jeu not in JEUX:
+        return jsonify({"erreur": "Jeu inconnu"}), 404
 
-    valeur = float(multiplicateur)
+    donnees = charger_donnees()
+    resultats = donnees.get(jeu, [])
 
-    if not 1 <= valeur <= 100000:
-        raise ValueError("Multiplicateur invalide")
+    valeurs = []
 
-    with verrou:
+    for resultat in resultats:
+        try:
+            valeur = float(resultat["multiplicateur"])
+            if valeur >= 1:
+                valeurs.append(valeur)
+        except (TypeError, ValueError, KeyError):
+            continue
 
-        historique.append({
-            "multiplicateur": round(valeur, 2),
-            "date": datetime.utcnow().isoformat() + "Z"
+    if not valeurs:
+        return jsonify({
+            "jeu": jeu,
+            "total": 0,
+            "moyenne": None,
+            "minimum": None,
+            "maximum": None,
+            "message": "Aucun résultat enregistré"
         })
 
-        del historique[:-1000]
+    return jsonify({
+        "jeu": jeu,
+        "total": len(valeurs),
+        "moyenne": round(sum(valeurs) / len(valeurs), 2),
+        "minimum": round(min(valeurs), 2),
+        "maximum": round(max(valeurs), 2),
+        "message": "Statistiques descriptives uniquement"
+    })
 
-        sauvegarder_historique()
 
+@app.route("/api/statistiques")
+def statistiques_generales():
+    donnees = charger_donnees()
+    statistiques = {}
 
-# INITIALISATION
-charger_historique()
+    for jeu in JEUX:
+        resultats = donnees.get(jeu, [])
+        valeurs = []
+
+        for resultat in resultats:
+            try:
+                valeur = float(resultat["multiplicateur"])
+                if valeur >= 1:
+                    valeurs.append(valeur)
+            except (TypeError, ValueError, KeyError):
+                continue
+
+        statistiques[jeu] = {
+            "total": len(valeurs),
+            "moyenne": round(sum(valeurs) / len(valeurs), 2)
+            if valeurs else None
+        }
+
+    return jsonify(statistiques)
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-
-    app.run(
-        host="0.0.0.0",
-        port=port,
-        debug=False
-    )
+    app.run(host="0.0.0.0", port=5000)
     
