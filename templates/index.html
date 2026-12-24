@@ -28,10 +28,12 @@ button:disabled{opacity:.5}
 .status{text-align:center;font-size:13px}
 .success{color:#38d9a9}
 .error{color:#ff7777}
+.refresh{text-align:center;color:#aab6cc;font-size:12px;margin-top:10px}
 </style>
 </head>
 <body>
 <div class="container">
+
 <h1>CRASH PREDICTOR PRO</h1>
 <div class="subtitle">Tableau de bord statistique — 1WIN / 1XBET</div>
 
@@ -55,9 +57,10 @@ button:disabled{opacity:.5}
 </div>
 
 <div class="panel estimate">
-<small>PRÉDICTION</small>
+<small>PRÉDICTION STATISTIQUE AUTOMATIQUE</small>
 <div class="multiplier" id="estimation">--.--x</div>
-<div class="note">Médiane des 100 derniers résultats enregistrés</div>
+<div class="note">Calculée à partir de la médiane des 100 derniers résultats enregistrés</div>
+<div class="refresh" id="actualisation">En attente des données...</div>
 </div>
 
 <div class="panel stats">
@@ -65,22 +68,27 @@ button:disabled{opacity:.5}
 <small>Fréquence historique ≥ 2x</small>
 <strong id="pourcentage">--%</strong>
 </div>
+
 <div class="stat">
 <small>Confiance de l'échantillon</small>
 <strong id="confiance">--</strong>
 </div>
+
 <div class="stat">
 <small>Résultats enregistrés</small>
 <strong id="total">0</strong>
 </div>
+
 <div class="stat">
 <small>Moyenne historique</small>
 <strong id="moyenne">--x</strong>
 </div>
+
 <div class="stat">
 <small>Minimum</small>
 <strong id="minimum">--x</strong>
 </div>
+
 <div class="stat">
 <small>Maximum</small>
 <strong id="maximum">--x</strong>
@@ -90,7 +98,7 @@ button:disabled{opacity:.5}
 <div class="panel">
 <h3>Ajouter un résultat réel</h3>
 <label>Multiplicateur observé</label>
-<input id="multiplicateur" type="number" min="1" step="0.01" placeholder="Exemple : 2.45">
+<input id="multiplicateur" type="number" min="1" max="1000000" step="0.01" placeholder="Exemple : 2.45">
 <button id="boutonAjouter" onclick="ajouterResultat()">ENREGISTRER LE RÉSULTAT</button>
 <p id="message" class="note"></p>
 </div>
@@ -105,49 +113,74 @@ button:disabled{opacity:.5}
 <div class="panel">
 <div class="status" id="connexion">Vérification du serveur...</div>
 <p class="note">
-Les résultats sont saisis manuellement. Le collecteur automatique n'est pas connecté.
-La prédiction est un calcul statistique basé sur les résultats enregistrés.
-Elle ne permet pas de connaître ni de garantir le prochain multiplicateur.
+Le calcul de la prédiction est automatique à partir des résultats enregistrés.
+Les statistiques sont actualisées toutes les 10 secondes.
+Le collecteur automatique des multiplicateurs réels n'est pas connecté.
+Cette prédiction statistique ne garantit pas le prochain multiplicateur.
 </p>
 </div>
+
 </div>
 
 <script>
 const plateformeEl=document.getElementById("plateforme");
 const jeuEl=document.getElementById("jeu");
-let chargement=false;
+
+let requeteEnCours=false;
+let numeroRequete=0;
 
 function nombre(v,s="x"){
+ if(v===null||v===undefined||v==="")return "--"+s;
  const n=Number(v);
  return Number.isFinite(n)?n.toFixed(2)+s:"--"+s;
 }
 
 async function charger(){
- if(chargement)return;
- chargement=true;
+ if(requeteEnCours)return;
+
+ requeteEnCours=true;
+ const idRequete=++numeroRequete;
  const plateforme=plateformeEl.value;
  const jeu=jeuEl.value;
 
  try{
+  const options={
+   cache:"no-store",
+   headers:{"Accept":"application/json"}
+  };
+
   const base=`/api/statistiques/${encodeURIComponent(plateforme)}/${encodeURIComponent(jeu)}`;
-  const r=await fetch(base);
+  const r=await fetch(base,options);
+
   if(!r.ok)throw new Error("Statistiques indisponibles");
+
   const d=await r.json();
+
+  const hr=await fetch(
+   `/api/historique/${encodeURIComponent(plateforme)}/${encodeURIComponent(jeu)}`,
+   options
+  );
+
+  if(!hr.ok)throw new Error("Historique indisponible");
+
+  const hd=await hr.json();
+
+  // Ne pas afficher une ancienne réponse après un changement de sélection.
+  if(idRequete!==numeroRequete||
+     plateforme!==plateformeEl.value||
+     jeu!==jeuEl.value)return;
 
   document.getElementById("estimation").textContent=nombre(d.estimation);
   document.getElementById("pourcentage").textContent=nombre(d.pourcentage_2x,"%");
 
-  const confiance=d.confiance_donnees??d.confiance??"Faible";
-  document.getElementById("confiance").textContent=confiance;
+  document.getElementById("confiance").textContent=
+   d.confiance_donnees??d.confiance??"Insuffisante";
 
   document.getElementById("total").textContent=d.total??0;
   document.getElementById("moyenne").textContent=nombre(d.moyenne);
   document.getElementById("minimum").textContent=nombre(d.minimum);
   document.getElementById("maximum").textContent=nombre(d.maximum);
 
-  const hr=await fetch(`/api/historique/${encodeURIComponent(plateforme)}/${encodeURIComponent(jeu)}`);
-  if(!hr.ok)throw new Error("Historique indisponible");
-  const hd=await hr.json();
   const liste=Array.isArray(hd)?hd:(hd.historique||hd.resultats||[]);
   const zone=document.getElementById("historique");
   zone.replaceChildren();
@@ -156,28 +189,41 @@ async function charger(){
    zone.textContent="Aucun résultat enregistré pour ce jeu.";
   }else{
    liste.slice().reverse().slice(0,50).forEach(item=>{
-    const v=typeof item==="number"?item:Number(item.multiplicateur??item.resultat);
+    const v=typeof item==="number"
+     ?item
+     :Number(item.multiplicateur??item.resultat);
+
     const ligne=document.createElement("div");
     ligne.className="item";
+
     const gauche=document.createElement("span");
     gauche.textContent="Résultat enregistré";
+
     const droite=document.createElement("strong");
     droite.textContent=Number.isFinite(v)?v.toFixed(2)+"x":"--";
+
     ligne.append(gauche,droite);
     zone.appendChild(ligne);
    });
   }
 
-  const c=document.getElementById("connexion");
-  c.textContent="Serveur connecté — données manuelles";
-  c.className="status success";
+  document.getElementById("connexion").textContent=
+   `Serveur connecté — ${plateforme} — ${jeu}`;
+
+  document.getElementById("connexion").className="status success";
+
+  document.getElementById("actualisation").textContent=
+   "Dernière actualisation : "+new Date().toLocaleTimeString("fr-FR");
 
  }catch(e){
-  const c=document.getElementById("connexion");
-  c.textContent="Impossible de charger les données : "+e.message;
-  c.className="status error";
+  if(idRequete===numeroRequete){
+   document.getElementById("connexion").textContent=
+    "Impossible de charger les données : "+e.message;
+
+   document.getElementById("connexion").className="status error";
+  }
  }finally{
-  chargement=false;
+  requeteEnCours=false;
  }
 }
 
@@ -187,17 +233,19 @@ async function ajouterResultat(){
  const message=document.getElementById("message");
  const valeur=Number(champ.value);
 
- if(!Number.isFinite(valeur)||valeur<1){
-  message.textContent="Entre un multiplicateur valide supérieur ou égal à 1.";
+ if(!Number.isFinite(valeur)||valeur<1||valeur>1000000){
+  message.textContent="Entre un multiplicateur compris entre 1 et 1000000.";
   message.className="note error";
   return;
  }
 
  bouton.disabled=true;
  bouton.textContent="ENREGISTREMENT...";
+
  try{
   const r=await fetch("/api/ajouter",{
    method:"POST",
+   cache:"no-store",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({
     plateforme:plateformeEl.value,
@@ -205,13 +253,18 @@ async function ajouterResultat(){
     multiplicateur:valeur
    })
   });
+
   const d=await r.json();
+
   if(!r.ok)throw new Error(d.erreur||"Enregistrement impossible");
 
   champ.value="";
-  message.textContent="Résultat enregistré avec succès.";
+  message.textContent="Résultat enregistré. Actualisation de la prédiction...";
   message.className="note success";
+
+  // Actualisation immédiate après l'enregistrement.
   await charger();
+
  }catch(e){
   message.textContent="Erreur : "+e.message;
   message.className="note error";
@@ -221,10 +274,21 @@ async function ajouterResultat(){
  }
 }
 
-plateformeEl.addEventListener("change",charger);
-jeuEl.addEventListener("change",charger);
+plateformeEl.addEventListener("change",()=>{
+ numeroRequete++;
+ charger();
+});
+
+jeuEl.addEventListener("change",()=>{
+ numeroRequete++;
+ charger();
+});
+
 charger();
+
+// Actualisation automatique toutes les 10 secondes.
 setInterval(charger,10000);
+
 </script>
 </body>
 </html>
