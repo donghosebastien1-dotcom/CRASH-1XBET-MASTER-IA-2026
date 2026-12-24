@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -14,6 +13,8 @@ h1{color:#20e6a0;font-size:24px}
 header p{color:#a0b4ca;margin-top:9px}
 .card{background:#121d2e;border:1px solid #29405b;border-radius:14px;padding:18px;margin-bottom:16px}
 h2{color:#20dfa0;font-size:17px;margin-bottom:16px}
+select{width:100%;padding:14px;background:#1b2b42;color:white;border:1px solid #20e6a0;border-radius:8px;font-size:16px}
+.note{color:#a0b4ca;font-size:13px;line-height:1.5}
 .prediction{text-align:center;background:#102a31;padding:25px;border-radius:12px}
 .prediction strong{display:block;color:#20e6a0;font-size:40px;margin:12px}
 .status{color:#20e6a0}
@@ -28,7 +29,6 @@ footer{text-align:center;color:#8b9db2;font-size:12px;padding:20px}
 </head>
 <body>
 <div class="container">
-
 <header>
 <h1>CRASH 1XBET MASTER IA</h1>
 <p>INTELLIGENCE ANALYTICS 2026</p>
@@ -36,9 +36,26 @@ footer{text-align:center;color:#8b9db2;font-size:12px;padding:20px}
 </header>
 
 <div class="card">
+<h2>SÉLECTIONNER UN JEU CRASH</h2>
+<select id="game" onchange="changerJeu()">
+<option value="all">Tous les jeux</option>
+<option value="JetX">JetX</option>
+<option value="Spaceman">Spaceman</option>
+<option value="Lucky Jet">Lucky Jet</option>
+<option value="Aviatrix">Aviatrix</option>
+<option value="Tropicana">Tropicana</option>
+<option value="Astronaut">Astronaut</option>
+<option value="autre">Autre jeu</option>
+</select>
+<p class="note" id="gameMessage">
+Sélectionne un jeu. La liste est indicative et doit être confirmée selon les jeux disponibles sur ton compte 1XBET.
+</p>
+</div>
+
+<div class="card">
 <h2>PROCHAINE MANCHE</h2>
 <div class="prediction">
-<span>ESTIMATION STATISTIQUE</span>
+<span>MOYENNE HISTORIQUE DESCRIPTIVE</span>
 <strong id="prediction">--.--x</strong>
 <p id="confidence">Données insuffisantes</p>
 <p id="predictionMessage">En attente des résultats réels.</p>
@@ -66,6 +83,7 @@ footer{text-align:center;color:#8b9db2;font-size:12px;padding:20px}
 <p>Plateforme : 1XBET Crash</p>
 <p>Collecteur automatique : Non connecté</p>
 <p>Actualisation : 5 secondes</p>
+<p class="note">Attention : les données affichées actuellement sont générales et ne sont pas encore séparées par jeu.</p>
 </div>
 
 <footer>
@@ -75,12 +93,18 @@ Les statistiques historiques ne garantissent pas le prochain résultat.
 </div>
 
 <script>
+function changerJeu(){
+const select=document.getElementById('game');
+const nom=select.options[select.selectedIndex].text;
+document.getElementById('gameMessage').textContent=
+'Jeu sélectionné : '+nom+'. Le filtrage individuel des résultats sera ajouté dans une prochaine étape. Les statistiques actuelles restent générales.';
+}
+
 async function actualiser(){
 try{
 const r=await fetch('/api/historique');
 if(!r.ok)throw new Error('Erreur serveur');
 const data=await r.json();
-
 document.getElementById('connection').textContent='● Serveur connecté';
 document.getElementById('apiStatus').textContent='API opérationnelle';
 
@@ -88,7 +112,6 @@ const values=data.map(x=>Number(x.multiplicateur))
 .filter(x=>Number.isFinite(x)&&x>=1);
 
 document.getElementById('total').textContent=values.length;
-
 const history=document.getElementById('history');
 history.innerHTML='';
 
@@ -105,7 +128,6 @@ return;
 
 const sum=values.reduce((a,b)=>a+b,0);
 const avg=sum/values.length;
-
 document.getElementById('average').textContent=avg.toFixed(2)+'x';
 document.getElementById('minimum').textContent=Math.min(...values).toFixed(2)+'x';
 document.getElementById('maximum').textContent=Math.max(...values).toFixed(2)+'x';
@@ -133,9 +155,9 @@ document.getElementById('connection').textContent='● Serveur indisponible';
 document.getElementById('apiStatus').textContent=e.message;
 }
 }
+
 actualiser();
 setInterval(actualiser,5000);
 </script>
 </body>
 </html>
-
