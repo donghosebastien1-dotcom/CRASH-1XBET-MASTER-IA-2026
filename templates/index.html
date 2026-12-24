@@ -10,13 +10,13 @@ body{margin:0;padding:16px;background:#080e19;color:white;font-family:Arial,sans
 .container{max-width:850px;margin:auto}
 header{text-align:center;padding:22px 5px}
 h1{color:#20e6a0;font-size:24px}
-header p{color:#a0b4ca;margin-top:9px}
+header p{color:#a0b4ca}
 .card{background:#121d2e;border:1px solid #29405b;border-radius:14px;padding:18px;margin-bottom:16px}
-h2{color:#20dfa0;font-size:17px;margin-bottom:16px}
+h2{color:#20dfa0;font-size:17px}
 select{width:100%;padding:14px;background:#1b2b42;color:white;border:1px solid #20e6a0;border-radius:8px;font-size:16px}
 .note{color:#a0b4ca;font-size:13px;line-height:1.5}
 .prediction{text-align:center;background:#102a31;padding:25px;border-radius:12px}
-.prediction strong{display:block;color:#20e6a0;font-size:40px;margin:12px}
+.prediction strong{display:block;color:#20e6a0;font-size:38px;margin:12px}
 .status{color:#20e6a0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stat{background:#1b2b42;padding:14px;border-radius:10px}
@@ -37,35 +37,31 @@ footer{text-align:center;color:#8b9db2;font-size:12px;padding:20px}
 
 <div class="card">
 <h2>SÉLECTIONNER UN JEU CRASH</h2>
-<select id="game" onchange="changerJeu()">
-<option value="all">Tous les jeux</option>
+<select id="game" onchange="actualiser()">
 <option value="JetX">JetX</option>
 <option value="Spaceman">Spaceman</option>
 <option value="Lucky Jet">Lucky Jet</option>
 <option value="Aviatrix">Aviatrix</option>
 <option value="Tropicana">Tropicana</option>
 <option value="Astronaut">Astronaut</option>
-<option value="autre">Autre jeu</option>
 </select>
-<p class="note" id="gameMessage">
-Sélectionne un jeu. La liste est indicative et doit être confirmée selon les jeux disponibles sur ton compte 1XBET.
-</p>
+<p class="note">Sélectionne le jeu que tu souhaites consulter.</p>
 </div>
 
 <div class="card">
 <h2>PROCHAINE MANCHE</h2>
 <div class="prediction">
-<span>MOYENNE HISTORIQUE DESCRIPTIVE</span>
-<strong id="prediction">--.--x</strong>
-<p id="confidence">Données insuffisantes</p>
-<p id="predictionMessage">En attente des résultats réels.</p>
+<span>DERNIER MULTIPLICATEUR OBSERVÉ</span>
+<strong id="last">--.--x</strong>
+<p id="roundInfo">En attente de résultats.</p>
+<p id="nextMessage">Le prochain résultat est inconnu.</p>
 </div>
 </div>
 
 <div class="card">
-<h2>STATISTIQUES GÉNÉRALES</h2>
+<h2>STATISTIQUES DU JEU</h2>
 <div class="grid">
-<div class="stat"><span>Manches collectées</span><strong id="total">0</strong></div>
+<div class="stat"><span>Manches enregistrées</span><strong id="total">0</strong></div>
 <div class="stat"><span>Moyenne</span><strong id="average">--x</strong></div>
 <div class="stat"><span>Minimum</span><strong id="minimum">--x</strong></div>
 <div class="stat"><span>Maximum</span><strong id="maximum">--x</strong></div>
@@ -74,7 +70,7 @@ Sélectionne un jeu. La liste est indicative et doit être confirmée selon les 
 
 <div class="card">
 <h2>HISTORIQUE DES MULTIPLICATEURS</h2>
-<div class="history" id="history">Aucun résultat disponible.</div>
+<div class="history" id="history">Chargement...</div>
 </div>
 
 <div class="card">
@@ -83,76 +79,74 @@ Sélectionne un jeu. La liste est indicative et doit être confirmée selon les 
 <p>Plateforme : 1XBET Crash</p>
 <p>Collecteur automatique : Non connecté</p>
 <p>Actualisation : 5 secondes</p>
-<p class="note">Attention : les données affichées actuellement sont générales et ne sont pas encore séparées par jeu.</p>
+<p class="note">Les données doivent provenir d'une source réelle. Aucun résultat n'est inventé.</p>
 </div>
 
 <footer>
 CRASH 1XBET MASTER IA 2026<br>
-Les statistiques historiques ne garantissent pas le prochain résultat.
+Les statistiques historiques ne prédisent pas le prochain crash.
 </footer>
 </div>
 
 <script>
-function changerJeu(){
-const select=document.getElementById('game');
-const nom=select.options[select.selectedIndex].text;
-document.getElementById('gameMessage').textContent=
-'Jeu sélectionné : '+nom+'. Le filtrage individuel des résultats sera ajouté dans une prochaine étape. Les statistiques actuelles restent générales.';
-}
+let actualisationEnCours=false;
 
 async function actualiser(){
-try{
-const r=await fetch('/api/historique');
-if(!r.ok)throw new Error('Erreur serveur');
-const data=await r.json();
-document.getElementById('connection').textContent='● Serveur connecté';
-document.getElementById('apiStatus').textContent='API opérationnelle';
+if(actualisationEnCours)return;
+actualisationEnCours=true;
 
-const values=data.map(x=>Number(x.multiplicateur))
+const jeu=document.getElementById('game').value;
+document.getElementById('roundInfo').textContent='Analyse de '+jeu+'...';
+
+try{
+const [rStat,rHist]=await Promise.all([
+fetch('/api/statistiques/'+encodeURIComponent(jeu)),
+fetch('/api/historique/'+encodeURIComponent(jeu))
+]);
+
+if(!rStat.ok||!rHist.ok)throw new Error('Erreur de chargement');
+
+const stats=await rStat.json();
+const historique=await rHist.json();
+
+const valeurs=historique.map(x=>Number(x.multiplicateur))
 .filter(x=>Number.isFinite(x)&&x>=1);
 
-document.getElementById('total').textContent=values.length;
-const history=document.getElementById('history');
-history.innerHTML='';
+document.getElementById('connection').textContent='● Serveur connecté';
+document.getElementById('apiStatus').textContent='API opérationnelle';
+document.getElementById('total').textContent=stats.total;
+document.getElementById('average').textContent=stats.moyenne===null?'--x':stats.moyenne+'x';
+document.getElementById('minimum').textContent=valeurs.length?Math.min(...valeurs).toFixed(2)+'x':'--x';
+document.getElementById('maximum').textContent=valeurs.length?Math.max(...valeurs).toFixed(2)+'x':'--x';
 
-if(values.length===0){
-history.textContent='En attente des résultats réels.';
-document.getElementById('prediction').textContent='--.--x';
-document.getElementById('confidence').textContent='Données insuffisantes';
-document.getElementById('predictionMessage').textContent='Aucun résultat collecté.';
-document.getElementById('average').textContent='--x';
-document.getElementById('minimum').textContent='--x';
-document.getElementById('maximum').textContent='--x';
-return;
-}
+const zone=document.getElementById('history');
+zone.innerHTML='';
 
-const sum=values.reduce((a,b)=>a+b,0);
-const avg=sum/values.length;
-document.getElementById('average').textContent=avg.toFixed(2)+'x';
-document.getElementById('minimum').textContent=Math.min(...values).toFixed(2)+'x';
-document.getElementById('maximum').textContent=Math.max(...values).toFixed(2)+'x';
+if(valeurs.length===0){
+document.getElementById('last').textContent='--.--x';
+document.getElementById('roundInfo').textContent='Aucun résultat disponible pour '+jeu+'.';
+document.getElementById('nextMessage').textContent='En attente de données réelles.';
+zone.textContent='Aucun résultat enregistré.';
+}else{
+document.getElementById('last').textContent=valeurs[valeurs.length-1].toFixed(2)+'x';
+document.getElementById('roundInfo').textContent=valeurs.length+' manches enregistrées pour '+jeu+'.';
+document.getElementById('nextMessage').textContent='Le prochain résultat ne peut pas être connu à l’avance.';
 
-values.slice(-20).reverse().forEach(v=>{
+valeurs.slice(-30).reverse().forEach(v=>{
 const item=document.createElement('div');
 item.className='result';
 item.textContent=v.toFixed(2)+'x';
-history.appendChild(item);
+zone.appendChild(item);
 });
-
-if(values.length>=30){
-const recent=values.slice(-100);
-const estimate=recent.reduce((a,b)=>a+b,0)/recent.length;
-document.getElementById('prediction').textContent=estimate.toFixed(2)+'x';
-document.getElementById('confidence').textContent='Moyenne historique descriptive';
-document.getElementById('predictionMessage').textContent='Cette moyenne ne prédit pas le prochain crash.';
-}else{
-document.getElementById('prediction').textContent='--.--x';
-document.getElementById('confidence').textContent='Données insuffisantes';
-document.getElementById('predictionMessage').textContent='30 résultats minimum nécessaires pour afficher la moyenne récente.';
 }
+
 }catch(e){
 document.getElementById('connection').textContent='● Serveur indisponible';
 document.getElementById('apiStatus').textContent=e.message;
+document.getElementById('history').textContent='Impossible de charger les données.';
+document.getElementById('roundInfo').textContent='Données indisponibles.';
+}finally{
+actualisationEnCours=false;
 }
 }
 
