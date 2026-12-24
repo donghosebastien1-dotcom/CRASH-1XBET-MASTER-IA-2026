@@ -14,7 +14,7 @@ h1{text-align:center;color:#38d9a9;font-size:25px}
 label{display:block;margin:12px 0 7px;color:#b9c8df;font-size:14px}
 select,input,button{width:100%;padding:13px;border-radius:9px;border:1px solid #344761;background:#0a1322;color:white;font-size:16px}
 button{background:#13b98b;border:0;color:#06140f;font-weight:bold;margin-top:13px}
-button:active{opacity:.8}
+button:disabled{opacity:.5}
 .estimate{text-align:center;padding:22px 10px}
 .estimate small{color:#aab6cc}
 .multiplier{font-size:48px;font-weight:bold;color:#38d9a9;margin:12px 0}
@@ -25,7 +25,7 @@ button:active{opacity:.8}
 .history{max-height:280px;overflow:auto}
 .item{display:flex;justify-content:space-between;padding:11px;border-bottom:1px solid #263752}
 .note{font-size:12px;color:#aab6cc;line-height:1.5}
-.status{color:#ffc857;text-align:center;font-size:13px}
+.status{text-align:center;font-size:13px}
 .success{color:#38d9a9}
 .error{color:#ff7777}
 </style>
@@ -55,7 +55,7 @@ button:active{opacity:.8}
 </div>
 
 <div class="panel estimate">
-<small>ESTIMATION STATISTIQUE</small>
+<small>PRÉDICTION</small>
 <div class="multiplier" id="estimation">--.--x</div>
 <div class="note">Médiane des 100 derniers résultats enregistrés</div>
 </div>
@@ -91,7 +91,7 @@ button:active{opacity:.8}
 <h3>Ajouter un résultat réel</h3>
 <label>Multiplicateur observé</label>
 <input id="multiplicateur" type="number" min="1" step="0.01" placeholder="Exemple : 2.45">
-<button onclick="ajouterResultat()">ENREGISTRER LE RÉSULTAT</button>
+<button id="boutonAjouter" onclick="ajouterResultat()">ENREGISTRER LE RÉSULTAT</button>
 <p id="message" class="note"></p>
 </div>
 
@@ -106,128 +106,123 @@ button:active{opacity:.8}
 <div class="status" id="connexion">Vérification du serveur...</div>
 <p class="note">
 Les résultats sont saisis manuellement. Le collecteur automatique n'est pas connecté.
-L'estimation et le pourcentage décrivent uniquement les résultats enregistrés.
-Ils ne prédisent pas le prochain tour et ne garantissent aucun gain.
+La prédiction est un calcul statistique basé sur les résultats enregistrés.
+Elle ne permet pas de connaître ni de garantir le prochain multiplicateur.
 </p>
 </div>
 </div>
 
 <script>
-const plateformeEl = document.getElementById("plateforme");
-const jeuEl = document.getElementById("jeu");
+const plateformeEl=document.getElementById("plateforme");
+const jeuEl=document.getElementById("jeu");
+let chargement=false;
 
-function afficherNombre(valeur, suffixe="x"){
-  const n = Number(valeur);
-  return Number.isFinite(n) ? n.toFixed(2)+suffixe : "--"+suffixe;
+function nombre(v,s="x"){
+ const n=Number(v);
+ return Number.isFinite(n)?n.toFixed(2)+s:"--"+s;
 }
 
 async function charger(){
-  const plateforme = plateformeEl.value;
-  const jeu = jeuEl.value;
+ if(chargement)return;
+ chargement=true;
+ const plateforme=plateformeEl.value;
+ const jeu=jeuEl.value;
 
-  try{
-    const chemin = `/api/statistiques/${encodeURIComponent(plateforme)}/${encodeURIComponent(jeu)}`;
-    const reponse = await fetch(chemin);
-    if(!reponse.ok) throw new Error("Erreur statistiques");
-    const data = await reponse.json();
+ try{
+  const base=`/api/statistiques/${encodeURIComponent(plateforme)}/${encodeURIComponent(jeu)}`;
+  const r=await fetch(base);
+  if(!r.ok)throw new Error("Statistiques indisponibles");
+  const d=await r.json();
 
-    document.getElementById("estimation").textContent =
-      afficherNombre(data.estimation);
-    document.getElementById("pourcentage").textContent =
-      afficherNombre(data.pourcentage_2x, "%");
-    document.getElementById("confiance").textContent =
-      data.confiance || "--";
-    document.getElementById("total").textContent =
-      data.total ?? 0;
-    document.getElementById("moyenne").textContent =
-      afficherNombre(data.moyenne);
-    document.getElementById("minimum").textContent =
-      afficherNombre(data.minimum);
-    document.getElementById("maximum").textContent =
-      afficherNombre(data.maximum);
+  document.getElementById("estimation").textContent=nombre(d.estimation);
+  document.getElementById("pourcentage").textContent=nombre(d.pourcentage_2x,"%");
 
-    const historiqueReponse = await fetch(
-      `/api/historique/${encodeURIComponent(plateforme)}/${encodeURIComponent(jeu)}`
-    );
-    if(!historiqueReponse.ok) throw new Error("Erreur historique");
-    const historiqueData = await historiqueReponse.json();
+  const confiance=d.confiance_donnees??d.confiance??"Faible";
+  document.getElementById("confiance").textContent=confiance;
 
-    const liste = Array.isArray(historiqueData)
-      ? historiqueData
-      : (historiqueData.historique || historiqueData.resultats || []);
+  document.getElementById("total").textContent=d.total??0;
+  document.getElementById("moyenne").textContent=nombre(d.moyenne);
+  document.getElementById("minimum").textContent=nombre(d.minimum);
+  document.getElementById("maximum").textContent=nombre(d.maximum);
 
-    const zone = document.getElementById("historique");
-    zone.innerHTML = "";
+  const hr=await fetch(`/api/historique/${encodeURIComponent(plateforme)}/${encodeURIComponent(jeu)}`);
+  if(!hr.ok)throw new Error("Historique indisponible");
+  const hd=await hr.json();
+  const liste=Array.isArray(hd)?hd:(hd.historique||hd.resultats||[]);
+  const zone=document.getElementById("historique");
+  zone.replaceChildren();
 
-    if(liste.length === 0){
-      zone.textContent = "Aucun résultat enregistré pour ce jeu.";
-    }else{
-      liste.slice().reverse().slice(0,50).forEach(item => {
-        const valeur = typeof item === "number"
-          ? item
-          : Number(item.multiplicateur ?? item.resultat);
-        const ligne = document.createElement("div");
-        ligne.className = "item";
-        const gauche = document.createElement("span");
-        gauche.textContent = "Résultat enregistré";
-        const droite = document.createElement("strong");
-        droite.textContent = Number.isFinite(valeur)
-          ? valeur.toFixed(2)+"x" : "--";
-        ligne.append(gauche,droite);
-        zone.appendChild(ligne);
-      });
-    }
-
-    document.getElementById("connexion").textContent =
-      "Serveur connecté — données manuelles";
-    document.getElementById("connexion").className =
-      "status success";
-
-  }catch(erreur){
-    document.getElementById("connexion").textContent =
-      "Impossible de charger les données. Réessayez.";
-    document.getElementById("connexion").className =
-      "status error";
+  if(!liste.length){
+   zone.textContent="Aucun résultat enregistré pour ce jeu.";
+  }else{
+   liste.slice().reverse().slice(0,50).forEach(item=>{
+    const v=typeof item==="number"?item:Number(item.multiplicateur??item.resultat);
+    const ligne=document.createElement("div");
+    ligne.className="item";
+    const gauche=document.createElement("span");
+    gauche.textContent="Résultat enregistré";
+    const droite=document.createElement("strong");
+    droite.textContent=Number.isFinite(v)?v.toFixed(2)+"x":"--";
+    ligne.append(gauche,droite);
+    zone.appendChild(ligne);
+   });
   }
+
+  const c=document.getElementById("connexion");
+  c.textContent="Serveur connecté — données manuelles";
+  c.className="status success";
+
+ }catch(e){
+  const c=document.getElementById("connexion");
+  c.textContent="Impossible de charger les données : "+e.message;
+  c.className="status error";
+ }finally{
+  chargement=false;
+ }
 }
 
 async function ajouterResultat(){
-  const valeur = Number(document.getElementById("multiplicateur").value);
-  const message = document.getElementById("message");
+ const champ=document.getElementById("multiplicateur");
+ const bouton=document.getElementById("boutonAjouter");
+ const message=document.getElementById("message");
+ const valeur=Number(champ.value);
 
-  if(!Number.isFinite(valeur) || valeur < 1){
-    message.textContent = "Entre un multiplicateur valide supérieur ou égal à 1.";
-    message.className = "note error";
-    return;
-  }
+ if(!Number.isFinite(valeur)||valeur<1){
+  message.textContent="Entre un multiplicateur valide supérieur ou égal à 1.";
+  message.className="note error";
+  return;
+ }
 
-  try{
-    const reponse = await fetch("/api/ajouter",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        plateforme:plateformeEl.value,
-        jeu:jeuEl.value,
-        multiplicateur:valeur
-      })
-    });
+ bouton.disabled=true;
+ bouton.textContent="ENREGISTREMENT...";
+ try{
+  const r=await fetch("/api/ajouter",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    plateforme:plateformeEl.value,
+    jeu:jeuEl.value,
+    multiplicateur:valeur
+   })
+  });
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.erreur||"Enregistrement impossible");
 
-    const data = await reponse.json();
-    if(!reponse.ok) throw new Error(data.erreur || "Enregistrement impossible");
-
-    message.textContent = "Résultat enregistré avec succès.";
-    message.className = "note success";
-    document.getElementById("multiplicateur").value = "";
-    await charger();
-  }catch(erreur){
-    message.textContent = "Erreur : " + erreur.message;
-    message.className = "note error";
-  }
+  champ.value="";
+  message.textContent="Résultat enregistré avec succès.";
+  message.className="note success";
+  await charger();
+ }catch(e){
+  message.textContent="Erreur : "+e.message;
+  message.className="note error";
+ }finally{
+  bouton.disabled=false;
+  bouton.textContent="ENREGISTRER LE RÉSULTAT";
+ }
 }
 
 plateformeEl.addEventListener("change",charger);
 jeuEl.addEventListener("change",charger);
-
 charger();
 setInterval(charger,10000);
 </script>
