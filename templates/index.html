@@ -1,1 +1,141 @@
 
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRASH 1XBET MASTER IA 2026</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#080e19;color:white;font-family:Arial,sans-serif}
+.container{max-width:850px;margin:auto}
+header{text-align:center;padding:22px 5px}
+h1{color:#20e6a0;font-size:24px}
+header p{color:#a0b4ca;margin-top:9px}
+.card{background:#121d2e;border:1px solid #29405b;border-radius:14px;padding:18px;margin-bottom:16px}
+h2{color:#20dfa0;font-size:17px;margin-bottom:16px}
+.prediction{text-align:center;background:#102a31;padding:25px;border-radius:12px}
+.prediction strong{display:block;color:#20e6a0;font-size:40px;margin:12px}
+.status{color:#20e6a0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#1b2b42;padding:14px;border-radius:10px}
+.stat span{color:#9cb0c8;font-size:12px}
+.stat strong{display:block;color:#20e6a0;font-size:22px;margin-top:8px}
+.history{display:flex;flex-wrap:wrap;gap:8px}
+.result{background:#20344e;padding:10px;border-radius:8px}
+footer{text-align:center;color:#8b9db2;font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+<h1>CRASH 1XBET MASTER IA</h1>
+<p>INTELLIGENCE ANALYTICS 2026</p>
+<p class="status" id="connection">● Connexion au serveur...</p>
+</header>
+
+<div class="card">
+<h2>PROCHAINE MANCHE</h2>
+<div class="prediction">
+<span>ESTIMATION STATISTIQUE</span>
+<strong id="prediction">--.--x</strong>
+<p id="confidence">Données insuffisantes</p>
+<p id="predictionMessage">En attente des résultats réels.</p>
+</div>
+</div>
+
+<div class="card">
+<h2>STATISTIQUES GÉNÉRALES</h2>
+<div class="grid">
+<div class="stat"><span>Manches collectées</span><strong id="total">0</strong></div>
+<div class="stat"><span>Moyenne</span><strong id="average">--x</strong></div>
+<div class="stat"><span>Minimum</span><strong id="minimum">--x</strong></div>
+<div class="stat"><span>Maximum</span><strong id="maximum">--x</strong></div>
+</div>
+</div>
+
+<div class="card">
+<h2>HISTORIQUE DES MULTIPLICATEURS</h2>
+<div class="history" id="history">Aucun résultat disponible.</div>
+</div>
+
+<div class="card">
+<h2>ÉTAT DU SYSTÈME</h2>
+<p id="apiStatus">Vérification...</p>
+<p>Plateforme : 1XBET Crash</p>
+<p>Collecteur automatique : Non connecté</p>
+<p>Actualisation : 5 secondes</p>
+</div>
+
+<footer>
+CRASH 1XBET MASTER IA 2026<br>
+Les statistiques historiques ne garantissent pas le prochain résultat.
+</footer>
+</div>
+
+<script>
+async function actualiser(){
+try{
+const r=await fetch('/api/historique');
+if(!r.ok)throw new Error('Erreur serveur');
+const data=await r.json();
+
+document.getElementById('connection').textContent='● Serveur connecté';
+document.getElementById('apiStatus').textContent='API opérationnelle';
+
+const values=data.map(x=>Number(x.multiplicateur))
+.filter(x=>Number.isFinite(x)&&x>=1);
+
+document.getElementById('total').textContent=values.length;
+
+const history=document.getElementById('history');
+history.innerHTML='';
+
+if(values.length===0){
+history.textContent='En attente des résultats réels.';
+document.getElementById('prediction').textContent='--.--x';
+document.getElementById('confidence').textContent='Données insuffisantes';
+document.getElementById('predictionMessage').textContent='Aucun résultat collecté.';
+document.getElementById('average').textContent='--x';
+document.getElementById('minimum').textContent='--x';
+document.getElementById('maximum').textContent='--x';
+return;
+}
+
+const sum=values.reduce((a,b)=>a+b,0);
+const avg=sum/values.length;
+
+document.getElementById('average').textContent=avg.toFixed(2)+'x';
+document.getElementById('minimum').textContent=Math.min(...values).toFixed(2)+'x';
+document.getElementById('maximum').textContent=Math.max(...values).toFixed(2)+'x';
+
+values.slice(-20).reverse().forEach(v=>{
+const item=document.createElement('div');
+item.className='result';
+item.textContent=v.toFixed(2)+'x';
+history.appendChild(item);
+});
+
+if(values.length>=30){
+const recent=values.slice(-100);
+const estimate=recent.reduce((a,b)=>a+b,0)/recent.length;
+document.getElementById('prediction').textContent=estimate.toFixed(2)+'x';
+document.getElementById('confidence').textContent='Moyenne historique descriptive';
+document.getElementById('predictionMessage').textContent='Cette moyenne ne prédit pas le prochain crash.';
+}else{
+document.getElementById('prediction').textContent='--.--x';
+document.getElementById('confidence').textContent='Données insuffisantes';
+document.getElementById('predictionMessage').textContent='30 résultats minimum nécessaires pour afficher la moyenne récente.';
+}
+}catch(e){
+document.getElementById('connection').textContent='● Serveur indisponible';
+document.getElementById('apiStatus').textContent=e.message;
+}
+}
+actualiser();
+setInterval(actualiser,5000);
+</script>
+</body>
+</html>
+
